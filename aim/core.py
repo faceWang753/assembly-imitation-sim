@@ -46,7 +46,7 @@ class Policy(nn.Module):
         return self(x)[0].numpy().clip(-1, 1)
 
 
-def rollout(env, expert, rng, actor: Policy | None = None, action_noise: float = 0.0):
+def rollout(env, expert, rng, actor: Policy | None = None, action_noise: float = 0.0, gripper_noise: bool = True):
     """Run one episode. `actor` picks the actions (the expert when None).
 
     Returns the visited observations, the expert's action at each of them,
@@ -61,7 +61,10 @@ def rollout(env, expert, rng, actor: Policy | None = None, action_noise: float =
         labels.append(label)
         action = label if actor is None else actor.act(obs)
         if action_noise > 0:
-            action = np.clip(action + rng.normal(0, action_noise, size=action.shape), -1, 1)
+            noise = rng.normal(0, action_noise, size=action.shape)
+            if not gripper_noise:
+                noise[3] = 0.0  # action = (dx, dy, dz, gripper effort)
+            action = np.clip(action + noise, -1, 1)
         obs, _, terminated, truncated, info = env.step(action.astype(np.float32))
         if info.get("success", 0) > 0:
             success = True
